@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kzys</title>
+<style>
+  :root { color-scheme: light dark; --fg: #222; --muted: #777; --bg: #fdfcf9; --link: #1a5fb4; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #ddd; --muted: #999; --bg: #161616; --link: #78aeed; }
+  }
+  body { margin: 0 auto; max-width: 40rem; padding: 3rem 1.25rem; font: 17px/1.6 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+  h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1rem; margin: 2.5rem 0 .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { margin: 0 0 1rem; }
+  .desc, .note { color: var(--muted); font-size: .92rem; }
+</style>
+</head>
+<body>
+<h1>kzys</h1>
+<p><a href="https://github.com/kzys">github.com/kzys</a></p>
+
+<h2>Pages</h2>
+<ul id="pages"><li class="note">Loading…</li></ul>
+
+<script>
+// Lists kzys's own repositories that have GitHub Pages enabled, leaving out
+// forks and archived ones, so a new Pages site shows up here without editing
+// this file.
+const user = "kzys";
+
+// pagesUrl returns the GitHub Pages URL of repo. A repository's homepage
+// field is not used, since it often points somewhere else.
+function pagesUrl(repo) {
+  return `https://${user}.github.io/${repo.name}/`;
+}
+
+// fetchRepos returns all of user's repositories, following pagination.
+async function fetchRepos() {
+  const perPage = 100;
+  const all = [];
+  for (let page = 1; ; page++) {
+    const res = await fetch(`https://api.github.com/users/${user}/repos?per_page=${perPage}&type=owner&sort=pushed&page=${page}`);
+    if (!res.ok) throw new Error(res.status);
+    const repos = await res.json();
+    all.push(...repos);
+    if (repos.length < perPage) return all;
+  }
+}
+
+function render(list, repos) {
+  list.replaceChildren();
+  if (repos.length === 0) {
+    list.innerHTML = '<li class="note">None yet.</li>';
+    return;
+  }
+  for (const repo of repos) {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = pagesUrl(repo);
+    a.textContent = repo.name;
+    li.append(a);
+    if (repo.description) {
+      const d = document.createElement("div");
+      d.className = "desc";
+      d.textContent = repo.description;
+      li.append(d);
+    }
+    list.append(li);
+  }
+}
+
+async function main() {
+  const list = document.getElementById("pages");
+  try {
+    const repos = (await fetchRepos())
+      .filter(r => r.has_pages && !r.fork && !r.archived && r.name !== `${user}.github.io`);
+    render(list, repos);
+  } catch (e) {
+    list.innerHTML = `<li class="note">Couldn't load the list from GitHub. See <a href="https://github.com/${user}?tab=repositories">repositories</a>.</li>`;
+  }
+}
+
+main();
+</script>
+</body>
+</html>
