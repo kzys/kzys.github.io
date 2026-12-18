@@ -5,9 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kazuyoshi Kato</title>
 <style>
-  :root { color-scheme: light dark; --fg: #222; --muted: #777; --bg: #fdfcf9; --link: #1a5fb4; }
+  :root {
+    color-scheme: light dark; --fg: #222; --muted: #777; --bg: #fdfcf9; --link: #1a5fb4;
+    --pr: #1a5fb4; --review: #62a0ea; --comment: #99c1f1; --issue: #3584e4;
+  }
   @media (prefers-color-scheme: dark) {
-    :root { --fg: #ddd; --muted: #999; --bg: #161616; --link: #78aeed; }
+    :root {
+      --fg: #ddd; --muted: #999; --bg: #161616; --link: #78aeed;
+      --pr: #99c1f1; --review: #62a0ea; --comment: #2a5f9e; --issue: #78aeed;
+    }
   }
   body { margin: 0 auto; max-width: 40rem; padding: 3rem 1.25rem; font: 17px/1.6 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
   h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
@@ -18,6 +24,12 @@
   li { margin: 0 0 1rem; }
   ul.sub { margin: .5rem 0 0 1.25rem; }
   ul.sub li { margin-bottom: .5rem; }
+  ul.recent li { margin-bottom: .5rem; padding-left: .75rem; border-left: 3px solid var(--kind); }
+  .verb { color: var(--muted); }
+  .kind-pr { --kind: var(--pr); }
+  .kind-review { --kind: var(--review); }
+  .kind-comment { --kind: var(--comment); }
+  .kind-issue { --kind: var(--issue); }
   .desc, .note { color: var(--muted); font-size: .92rem; }
 </style>
 </head>
@@ -28,6 +40,9 @@
 
 <h2>Pages</h2>
 <ul id="pages"><li class="note">Loading…</li></ul>
+
+<h2>Recently</h2>
+<ul id="recent" class="recent"><li class="note">Loading…</li></ul>
 
 <script>
 // Lists kzys's own repositories that have GitHub Pages enabled, leaving out
@@ -121,7 +136,99 @@ async function main() {
   }
 }
 
+// activity turns GitHub's public events, newest first, into at most limit
+// items, one per pull request or issue, keeping its latest action. A title
+// missing from that action is taken from an older event when one has it.
+// Events without a pull request or issue, such as pushes, are left out.
+function activity(events, limit) {
+  const items = new Map();
+  for (const e of events) {
+    const item = describe(e);
+    if (!item) continue;
+    const kept = items.get(item.ref);
+    if (kept) {
+      kept.title ||= item.title;
+    } else if (items.size < limit) {
+      items.set(item.ref, item);
+    }
+  }
+  return [...items.values()];
+}
+
+// describe returns what event e did, or null for events not listed.
+function describe(e) {
+  const repo = e.repo.name;
+  const p = e.payload;
+  // kind is the event type's color class; path is the URL segment.
+  const kind = { PullRequestEvent: "pr", PullRequestReviewEvent: "review",
+    IssueCommentEvent: "comment", IssuesEvent: "issue" }[e.type];
+  const item = (verb, number, path, title) => ({
+    verb,
+    kind,
+    ref: `${repo}#${number}`,
+    url: `https://github.com/${repo}/${path}/${number}`,
+    title: title || "",
+    date: e.created_at.slice(0, 10),
+  });
+  switch (e.type) {
+    case "PullRequestEvent": {
+      const verb = p.action === "closed"
+        ? (p.pull_request.merged === true ? "Merged" : "Closed")
+        : { opened: "Opened", reopened: "Reopened", merged: "Merged" }[p.action];
+      return verb ? item(verb, p.number, "pull", p.pull_request.title) : null;
+    }
+    case "PullRequestReviewEvent":
+      return item("Reviewed", p.pull_request.number, "pull", p.pull_request.title);
+    case "IssuesEvent": {
+      const verb = { opened: "Opened", closed: "Closed", reopened: "Reopened" }[p.action];
+      return verb ? item(verb, p.issue.number, "issues", p.issue.title) : null;
+    }
+    case "IssueCommentEvent":
+      return item("Commented on", p.issue.number,
+        p.issue.pull_request ? "pull" : "issues", p.issue.title);
+    default:
+      return null;
+  }
+}
+
+// renderActivity fills list with items.
+function renderActivity(list, items) {
+  list.replaceChildren();
+  if (items.length === 0) {
+    list.innerHTML = '<li class="note">Nothing public lately.</li>';
+    return;
+  }
+  for (const it of items) {
+    const li = document.createElement("li");
+    li.className = `kind-${it.kind}`;
+    const verb = document.createElement("span");
+    verb.className = "verb";
+    verb.textContent = it.verb;
+    const a = document.createElement("a");
+    a.href = it.url;
+    a.textContent = it.ref;
+    li.append(verb, " ", a);
+    const d = document.createElement("div");
+    d.className = "desc";
+    d.textContent = it.title ? `${it.title} · ${it.date}` : it.date;
+    li.append(d);
+    list.append(li);
+  }
+}
+
+async function recent() {
+  const list = document.getElementById("recent");
+  try {
+    const res = await fetch(`https://api.github.com/users/${user}/events/public?per_page=100`);
+    if (!res.ok) throw new Error(res.status);
+    renderActivity(list, activity(await res.json(), 10));
+  } catch (e) {
+    list.innerHTML = `<li class="note">Couldn't load activity from GitHub. See <a href="https://github.com/${user}">github.com/${user}</a>.</li>`;
+  }
+}
+
 main();
+recent();
 </script>
 </body>
 </html>
