@@ -52,7 +52,7 @@
 <div id="boxes" class="boxes"></div>
 </header>
 <main>
-<p class="note">Why <a href="https://github.com/kzys">kzys</a>? It's my first name, Kazuyoshi, one consonant per syllable: ka-zu-yo-shi → k-z-y-s. I picked it before I turned 20, and it's funny that I still “use” it, since I use GitHub for work. Most people call me Kaz nowadays, though.</p>
+<p class="note">Why <a href="https://github.com/kzys">kzys</a>? It's my first name, Kazuyoshi, one consonant per syllable: ka-zu-yo-shi → k-z-y-s. I picked it before I turned 20, and it's funny that I still run into it, since my work happens on GitHub. Most people call me Kaz, though.</p>
 
 <h2>Pages</h2>
 <ul id="pages"><li class="note">Loading…</li></ul>
@@ -190,22 +190,24 @@ function describe(e) {
 
 // The actions the headline counts, in the order it lists them; closed and
 // reopened pull requests are left out. noun is what the number counts; a
-// pull request noun is said only the first time, and a comment's only when
-// no pull request noun came before. title heads the action's box.
+// pull request noun is said only the first time. An action marked others
+// leaves out what earlier actions counted, so the headline can call its
+// count "others" after a pull request count. title heads the action's box.
 const actions = [
   { key: "pr Merged", verb: "merged", noun: "pull request", title: "Merged" },
   { key: "pr Opened", verb: "opened", noun: "pull request", title: "Opened" },
   { key: "review Reviewed", verb: "reviewed", noun: "pull request", title: "Reviewed" },
   { key: "comment Commented on", verb: "commented on", noun: "pull requests and issues",
-    title: "Commented on" },
+    title: "Commented on", others: true },
   { key: "issue Opened", verb: "opened", noun: "issue", always: true, title: "Opened issues" },
   { key: "issue Closed", verb: "closed", noun: "issue", always: true, title: "Closed issues" },
 ];
 
 // tally groups events, newest first, by action, with each pull request or
-// issue once per action, newest first. A title missing from an item is
-// taken from any other event on the same pull request or issue. Actions
-// with nothing are left out.
+// issue once per action, newest first. An action marked others leaves out
+// what earlier actions counted. A title missing from an item is taken from
+// any other event on the same pull request or issue. Actions with nothing
+// are left out.
 function tally(events) {
   const titles = new Map();
   const byKey = new Map();
@@ -218,13 +220,16 @@ function tally(events) {
     const items = byKey.get(key);
     if (!items.has(it.ref)) items.set(it.ref, it);
   }
-  return actions
-    .filter(a => byKey.has(a.key))
-    .map(a => ({
-      ...a,
-      items: [...byKey.get(a.key).values()]
-        .map(it => ({ ...it, title: it.title || titles.get(it.ref) || "" })),
-    }));
+  const counted = new Set();
+  const groups = [];
+  for (const a of actions) {
+    const items = [...(byKey.get(a.key)?.values() ?? [])]
+      .filter(it => !(a.others && counted.has(it.ref)))
+      .map(it => ({ ...it, title: it.title || titles.get(it.ref) || "" }));
+    for (const it of items) counted.add(it.ref);
+    if (items.length > 0) groups.push({ ...a, items });
+  }
+  return groups;
 }
 
 // days returns how many days, at least 1, the events reach back from now.
@@ -250,8 +255,10 @@ function renderHeadline(el, groups, days) {
     if (g.always || (g.noun === "pull request" && !prSaid)) {
       noun = ` ${g.noun}${g.items.length === 1 ? "" : "s"}`;
       if (g.noun === "pull request") prSaid = true;
-    } else if (g.key === "comment Commented on" && !prSaid) {
-      noun = ` ${g.noun}`;
+    } else if (g.key === "comment Commented on") {
+      const one = g.items.length === 1;
+      noun = prSaid ? (one ? " other" : " others")
+        : (one ? " pull request or issue" : ` ${g.noun}`);
     }
     el.append(`${g.verb} `, n, noun);
   });
