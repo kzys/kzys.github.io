@@ -7,16 +7,33 @@
 <style>
   :root {
     color-scheme: light dark; --fg: #222; --muted: #777; --bg: #fdfcf9; --link: #1a5fb4;
-    --pr: #1a5fb4; --review: #62a0ea; --comment: #99c1f1; --issue: #3584e4;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --fg: #ddd; --muted: #999; --bg: #161616; --link: #78aeed;
-      --pr: #99c1f1; --review: #62a0ea; --comment: #2a5f9e; --issue: #78aeed;
     }
   }
-  body { margin: 0 auto; max-width: 40rem; padding: 3rem 1.25rem; font: 17px/1.6 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
-  h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
+  body { margin: 0; font: 17px/1.6 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+  main { margin: 0 auto; max-width: 40rem; padding: 3rem 1.25rem; }
+  header { position: relative; padding-top: clamp(2rem, 6vw, 5rem); }
+  #lines { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: visible; }
+  header { --line: color-mix(in srgb, var(--muted) 30%, transparent); }
+  #lines path { fill: none; stroke: var(--line); stroke-width: 2px; }
+  #lines path.on { stroke: var(--fg); }
+  h1 { margin: 0 auto; max-width: 40rem; padding: 0 1.25rem; font-size: 1.1rem; line-height: 1.6; font-weight: normal; }
+  h1 .name { font-weight: 600; }
+  h1 .num { color: var(--link); font-weight: 700; cursor: default; }
+  h1 .num.on { text-decoration: underline; }
+  .boxes {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem 1.5rem;
+    max-width: 72rem; margin: 7rem auto 0; padding: 0 1.25rem; align-items: start;
+  }
+  .box { padding: .1rem 0 .1rem .6rem; border-left: 2px solid var(--line); font-size: .8rem; line-height: 1.4; }
+  .box.on { border-color: var(--fg); background: color-mix(in srgb, var(--fg) 5%, transparent); }
+  .box h3 { font-size: .85rem; margin-bottom: .35rem; }
+  .box ul li { margin: 0 0 .35rem; }
+  .box .desc { font-size: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 40rem) { #lines { display: none; } .boxes { margin-top: 2rem; } }
   h2 { font-size: 1rem; margin: 2.5rem 0 .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
   a { color: var(--link); text-decoration: none; }
   a:hover { text-decoration: underline; }
@@ -24,25 +41,23 @@
   li { margin: 0 0 1rem; }
   ul.sub { margin: .5rem 0 0 1.25rem; }
   ul.sub li { margin-bottom: .5rem; }
-  ul.recent li { margin-bottom: .5rem; padding-left: .75rem; border-left: 3px solid var(--kind); }
-  .verb { color: var(--muted); }
-  .kind-pr { --kind: var(--pr); }
-  .kind-review { --kind: var(--review); }
-  .kind-comment { --kind: var(--comment); }
-  .kind-issue { --kind: var(--issue); }
+  h3 { font-size: 1rem; font-weight: 600; margin: 0 0 .5rem; }
   .desc, .note { color: var(--muted); font-size: .92rem; }
 </style>
 </head>
 <body>
-<h1>Kazuyoshi Kato</h1>
-<p><a href="https://github.com/kzys">github.com/kzys</a></p>
-<p class="note">Why kzys? It's my first name, Kazuyoshi, one consonant per syllable: ka-zu-yo-shi → k-z-y-s. I picked it before I turned 20, and it's funny that I still “use” it, since I use GitHub for work. Most people call me Kaz nowadays, though.</p>
+<header>
+<svg id="lines" aria-hidden="true"></svg>
+<h1><span class="name">Kazuyoshi Kato</span><span id="summary" class="summary"></span></h1>
+<div id="boxes" class="boxes"></div>
+</header>
+<main>
+<p class="note">Why <a href="https://github.com/kzys">kzys</a>? It's my first name, Kazuyoshi, one consonant per syllable: ka-zu-yo-shi → k-z-y-s. I picked it before I turned 20, and it's funny that I still “use” it, since I use GitHub for work. Most people call me Kaz nowadays, though.</p>
 
 <h2>Pages</h2>
 <ul id="pages"><li class="note">Loading…</li></ul>
 
-<h2>Recently</h2>
-<ul id="recent" class="recent"><li class="note">Loading…</li></ul>
+</main>
 
 <script>
 // Lists kzys's own repositories that have GitHub Pages enabled, leaving out
@@ -136,39 +151,21 @@ async function main() {
   }
 }
 
-// activity turns GitHub's public events, newest first, into at most limit
-// items, one per pull request or issue, keeping its latest action. A title
-// missing from that action is taken from an older event when one has it.
-// Events without a pull request or issue, such as pushes, are left out.
-function activity(events, limit) {
-  const items = new Map();
-  for (const e of events) {
-    const item = describe(e);
-    if (!item) continue;
-    const kept = items.get(item.ref);
-    if (kept) {
-      kept.title ||= item.title;
-    } else if (items.size < limit) {
-      items.set(item.ref, item);
-    }
-  }
-  return [...items.values()];
-}
-
 // describe returns what event e did, or null for events not listed.
 function describe(e) {
   const repo = e.repo.name;
+  const name = repo.split("/")[1];
   const p = e.payload;
-  // kind is the event type's color class; path is the URL segment.
+  // kind is the event's category; path is the URL segment.
   const kind = { PullRequestEvent: "pr", PullRequestReviewEvent: "review",
     IssueCommentEvent: "comment", IssuesEvent: "issue" }[e.type];
   const item = (verb, number, path, title) => ({
     verb,
     kind,
     ref: `${repo}#${number}`,
+    label: `${name}#${number}`,
     url: `https://github.com/${repo}/${path}/${number}`,
     title: title || "",
-    date: e.created_at.slice(0, 10),
   });
   switch (e.type) {
     case "PullRequestEvent": {
@@ -191,39 +188,167 @@ function describe(e) {
   }
 }
 
-// renderActivity fills list with items.
-function renderActivity(list, items) {
-  list.replaceChildren();
-  if (items.length === 0) {
-    list.innerHTML = '<li class="note">Nothing public lately.</li>';
-    return;
+// The actions the headline counts, in the order it lists them; closed and
+// reopened pull requests are left out. noun is what the number counts; a
+// pull request noun is said only the first time, and a comment's only when
+// no pull request noun came before. title heads the action's box.
+const actions = [
+  { key: "pr Merged", verb: "merged", noun: "pull request", title: "Merged" },
+  { key: "pr Opened", verb: "opened", noun: "pull request", title: "Opened" },
+  { key: "review Reviewed", verb: "reviewed", noun: "pull request", title: "Reviewed" },
+  { key: "comment Commented on", verb: "commented on", noun: "pull requests and issues",
+    title: "Commented on" },
+  { key: "issue Opened", verb: "opened", noun: "issue", always: true, title: "Opened issues" },
+  { key: "issue Closed", verb: "closed", noun: "issue", always: true, title: "Closed issues" },
+];
+
+// tally groups events, newest first, by action, with each pull request or
+// issue once per action, newest first. A title missing from an item is
+// taken from any other event on the same pull request or issue. Actions
+// with nothing are left out.
+function tally(events) {
+  const titles = new Map();
+  const byKey = new Map();
+  for (const e of events) {
+    const it = describe(e);
+    if (!it) continue;
+    if (it.title && !titles.has(it.ref)) titles.set(it.ref, it.title);
+    const key = `${it.kind} ${it.verb}`;
+    if (!byKey.has(key)) byKey.set(key, new Map());
+    const items = byKey.get(key);
+    if (!items.has(it.ref)) items.set(it.ref, it);
   }
-  for (const it of items) {
-    const li = document.createElement("li");
-    li.className = `kind-${it.kind}`;
-    const verb = document.createElement("span");
-    verb.className = "verb";
-    verb.textContent = it.verb;
-    const a = document.createElement("a");
-    a.href = it.url;
-    a.textContent = it.ref;
-    li.append(verb, " ", a);
-    const d = document.createElement("div");
-    d.className = "desc";
-    d.textContent = it.title ? `${it.title} · ${it.date}` : it.date;
-    li.append(d);
-    list.append(li);
+  return actions
+    .filter(a => byKey.has(a.key))
+    .map(a => ({
+      ...a,
+      items: [...byKey.get(a.key).values()]
+        .map(it => ({ ...it, title: it.title || titles.get(it.ref) || "" })),
+    }));
+}
+
+// days returns how many days, at least 1, the events reach back from now.
+function days(events, now) {
+  return Math.max(1, Math.ceil((now - Date.parse(events.at(-1).created_at)) / 86400000));
+}
+
+// renderHeadline fills el with the rest of a sentence that starts with my
+// name, such as " merged 20 pull requests, opened 22 and reviewed 7 in the
+// last 16 days.", with each count in a span that drawLines joins to its box.
+function renderHeadline(el, groups, days) {
+  el.replaceChildren();
+  if (groups.length === 0) return;
+  el.append(" ");
+  let prSaid = false;
+  groups.forEach((g, i) => {
+    if (i > 0) el.append(i === groups.length - 1 ? " and " : ", ");
+    const n = document.createElement("span");
+    n.className = "num";
+    n.dataset.group = i;
+    n.textContent = g.items.length;
+    let noun = "";
+    if (g.always || (g.noun === "pull request" && !prSaid)) {
+      noun = ` ${g.noun}${g.items.length === 1 ? "" : "s"}`;
+      if (g.noun === "pull request") prSaid = true;
+    } else if (g.key === "comment Commented on" && !prSaid) {
+      noun = ` ${g.noun}`;
+    }
+    el.append(`${g.verb} `, n, noun);
+  });
+  el.append(days === 1 ? " in the last day." : ` in the last ${days} days.`);
+}
+
+// renderBoxes fills box with a box for each group, listing up to perBox of
+// its items.
+function renderBoxes(box, groups, perBox) {
+  box.replaceChildren();
+  groups.forEach((g, i) => {
+    const section = document.createElement("section");
+    section.className = "box";
+    section.dataset.group = i;
+    const h = document.createElement("h3");
+    h.textContent = `${g.title} · ${g.items.length}`;
+    const list = document.createElement("ul");
+    for (const it of g.items.slice(0, perBox)) {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = it.url;
+      a.title = it.ref;
+      a.textContent = it.label;
+      li.append(a);
+      if (it.title) {
+        const d = document.createElement("div");
+        d.className = "desc";
+        d.textContent = it.title;
+        li.append(d);
+      }
+      list.append(li);
+    }
+    section.append(h, list);
+    if (g.items.length > perBox) {
+      const more = document.createElement("p");
+      more.className = "desc";
+      more.textContent = `and ${g.items.length - perBox} more`;
+      section.append(more);
+    }
+    box.append(section);
+  });
+}
+
+// drawLines draws in svg a curve from each count in the headline to its
+// box, in coordinates relative to svg's parent.
+function drawLines(svg) {
+  const parent = svg.parentElement.getBoundingClientRect();
+  svg.setAttribute("width", parent.width);
+  svg.setAttribute("height", parent.height);
+  svg.replaceChildren();
+  for (const num of document.querySelectorAll("#summary .num")) {
+    const box = document.querySelector(`.box[data-group="${num.dataset.group}"]`);
+    if (!box) continue;
+    const a = num.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    const x1 = a.left + a.width / 2 - parent.left, y1 = a.bottom - parent.top + 2;
+    // End on the middle of the box's left border, so the two meet.
+    const border = parseFloat(getComputedStyle(box).borderLeftWidth);
+    const x2 = b.left + border / 2 - parent.left, y2 = b.top - parent.top;
+    // Steep ends make the curves hang down like tentacles.
+    const dy = Math.max(24, (y2 - y1) * .7);
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`);
+    path.dataset.group = num.dataset.group;
+    svg.append(path);
+  }
+}
+
+// highlight marks the count, box and line of group i, or none for null.
+function highlight(i) {
+  for (const el of document.querySelectorAll("[data-group]")) {
+    el.classList.toggle("on", el.dataset.group === i);
   }
 }
 
 async function recent() {
-  const list = document.getElementById("recent");
+  const boxes = document.getElementById("boxes");
   try {
     const res = await fetch(`https://api.github.com/users/${user}/events/public?per_page=100`);
     if (!res.ok) throw new Error(res.status);
-    renderActivity(list, activity(await res.json(), 10));
+    const events = await res.json();
+    if (events.length === 0) return;
+    const groups = tally(events);
+    renderHeadline(document.getElementById("summary"), groups, days(events, Date.now()));
+    renderBoxes(boxes, groups, 4);
+    const svg = document.getElementById("lines");
+    const redraw = () => drawLines(svg);
+    redraw();
+    document.fonts.ready.then(redraw);
+    new ResizeObserver(redraw).observe(document.querySelector("header"));
+    const header = document.querySelector("header");
+    header.addEventListener("mouseover", e => {
+      highlight(e.target.closest("[data-group]")?.dataset.group ?? null);
+    });
+    header.addEventListener("mouseleave", () => highlight(null));
   } catch (e) {
-    list.innerHTML = `<li class="note">Couldn't load activity from GitHub. See <a href="https://github.com/${user}">github.com/${user}</a>.</li>`;
+    boxes.innerHTML = `<p class="note">Couldn't load activity from GitHub. See <a href="https://github.com/${user}">github.com/${user}</a>.</p>`;
   }
 }
 
