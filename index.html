@@ -16,6 +16,8 @@
   a:hover { text-decoration: underline; }
   ul { list-style: none; padding: 0; margin: 0; }
   li { margin: 0 0 1rem; }
+  ul.sub { margin: .5rem 0 0 1.25rem; }
+  ul.sub li { margin-bottom: .5rem; }
   .desc, .note { color: var(--muted); font-size: .92rem; }
 </style>
 </head>
@@ -29,7 +31,9 @@
 <script>
 // Lists kzys's own repositories that have GitHub Pages enabled, leaving out
 // forks and archived ones, so a new Pages site shows up here without editing
-// this file.
+// this file. A site can list its own pages in an index.json at its root, as
+// {"projects": [{"name", "description", "page"}]}; those with a page appear
+// under it.
 const user = "kzys";
 
 // pagesUrl returns the GitHub Pages URL of repo. A repository's homepage
@@ -51,23 +55,53 @@ async function fetchRepos() {
   }
 }
 
-function render(list, repos) {
+// fetchSubpages returns the pages that repo's site lists in its index.json,
+// with their URLs made absolute, or no pages if it has no index.json or
+// doesn't answer in a few seconds. Pages outside the site are dropped.
+async function fetchSubpages(repo) {
+  const base = pagesUrl(repo);
+  try {
+    const res = await fetch(base + "index.json", { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return [];
+    return (await res.json()).projects
+      .filter(p => p.page)
+      .map(p => ({ name: p.name, description: p.description, url: new URL(p.page, base).href }))
+      .filter(p => p.url.startsWith(base));
+  } catch (e) {
+    return [];
+  }
+}
+
+// link returns a list item linking to url, with an optional description.
+function link(name, url, description) {
+  const li = document.createElement("li");
+  const a = document.createElement("a");
+  a.href = url;
+  a.textContent = name;
+  li.append(a);
+  if (description) {
+    const d = document.createElement("div");
+    d.className = "desc";
+    d.textContent = description;
+    li.append(d);
+  }
+  return li;
+}
+
+// render fills list with sites, each a repo and the subpages its site lists.
+function render(list, sites) {
   list.replaceChildren();
-  if (repos.length === 0) {
+  if (sites.length === 0) {
     list.innerHTML = '<li class="note">None yet.</li>';
     return;
   }
-  for (const repo of repos) {
-    const li = document.createElement("li");
-    const a = document.createElement("a");
-    a.href = pagesUrl(repo);
-    a.textContent = repo.name;
-    li.append(a);
-    if (repo.description) {
-      const d = document.createElement("div");
-      d.className = "desc";
-      d.textContent = repo.description;
-      li.append(d);
+  for (const { repo, subpages } of sites) {
+    const li = link(repo.name, pagesUrl(repo), repo.description);
+    if (subpages.length > 0) {
+      const ul = document.createElement("ul");
+      ul.className = "sub";
+      for (const p of subpages) ul.append(link(p.name, p.url, p.description));
+      li.append(ul);
     }
     list.append(li);
   }
@@ -78,7 +112,9 @@ async function main() {
   try {
     const repos = (await fetchRepos())
       .filter(r => r.has_pages && !r.fork && !r.archived && r.name !== `${user}.github.io`);
-    render(list, repos);
+    const sites = await Promise.all(
+      repos.map(async repo => ({ repo, subpages: await fetchSubpages(repo) })));
+    render(list, sites);
   } catch (e) {
     list.innerHTML = `<li class="note">Couldn't load the list from GitHub. See <a href="https://github.com/${user}?tab=repositories">repositories</a>.</li>`;
   }
