@@ -38,8 +38,6 @@
   a:hover { text-decoration: underline; }
   ul { list-style: none; padding: 0; margin: 0; }
   li { margin: 0 0 1rem; }
-  ul.sub { margin: .5rem 0 0 1.25rem; }
-  ul.sub li { margin-bottom: .5rem; }
   h3 { font-size: 1rem; font-weight: 600; margin: 0 0 .5rem; }
   .desc, .note { color: var(--muted); font-size: .92rem; }
 </style>
@@ -62,8 +60,8 @@
 // Lists kzys's own repositories that have GitHub Pages enabled, leaving out
 // forks and archived ones, so a new Pages site shows up here without editing
 // this file. A site can list its own pages in an index.json at its root, as
-// {"projects": [{"name", "description", "page"}]}; those with a page appear
-// under it.
+// {"projects": [{"name", "description", "page"}]}; those with a page are
+// listed in place of the site, as "site / page".
 const user = "kzys";
 
 // pagesUrl returns the GitHub Pages URL of repo. A repository's homepage
@@ -102,13 +100,17 @@ async function fetchSubpages(repo) {
   }
 }
 
-// link returns a list item linking to url, with an optional description.
-function link(name, url, description) {
+// entry returns a list item with links, each a name and url, separated by
+// slashes, and an optional description.
+function entry(links, description) {
   const li = document.createElement("li");
-  const a = document.createElement("a");
-  a.href = url;
-  a.textContent = name;
-  li.append(a);
+  links.forEach(({ name, url }, i) => {
+    if (i > 0) li.append(" / ");
+    const a = document.createElement("a");
+    a.href = url;
+    a.textContent = name;
+    li.append(a);
+  });
   if (description) {
     const d = document.createElement("div");
     d.className = "desc";
@@ -119,6 +121,8 @@ function link(name, url, description) {
 }
 
 // render fills list with sites, each a repo and the subpages its site lists.
+// A site with subpages is listed only as the first part of each, without its
+// own description.
 function render(list, sites) {
   list.replaceChildren();
   if (sites.length === 0) {
@@ -126,14 +130,9 @@ function render(list, sites) {
     return;
   }
   for (const { repo, subpages } of sites) {
-    const li = link(repo.name, pagesUrl(repo), repo.description);
-    if (subpages.length > 0) {
-      const ul = document.createElement("ul");
-      ul.className = "sub";
-      for (const p of subpages) ul.append(link(p.name, p.url, p.description));
-      li.append(ul);
-    }
-    list.append(li);
+    const site = { name: repo.name, url: pagesUrl(repo) };
+    if (subpages.length === 0) list.append(entry([site], repo.description));
+    for (const p of subpages) list.append(entry([site, p], p.description));
   }
 }
 
