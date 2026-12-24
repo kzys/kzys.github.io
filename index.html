@@ -25,15 +25,14 @@
   h1 .num { color: var(--link); font-weight: 700; cursor: default; }
   h1 .num.on { text-decoration: underline; }
   .boxes {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem 1.5rem;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 2rem 1.5rem;
     max-width: 72rem; margin: 7rem auto 0; padding: 0 1.25rem; align-items: start;
   }
-  .box { padding: .1rem 0 .1rem .6rem; border-left: 2px solid var(--line); font-size: .8rem; line-height: 1.4; }
-  .box.on { border-color: var(--fg); background: color-mix(in srgb, var(--fg) 5%, transparent); }
+  .box { padding: .5rem .6rem; border-top: 2px solid var(--line); background: color-mix(in srgb, var(--bg) 60%, transparent); font-size: .8rem; line-height: 1.4; }
+  .box.on { border-color: var(--fg); background: color-mix(in srgb, color-mix(in srgb, var(--fg) 5%, var(--bg)) 60%, transparent); }
   .box h3 { font-size: .85rem; margin-bottom: .35rem; }
   .box ul li { margin: 0 0 .35rem; }
-  .box .desc { font-size: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  @media (max-width: 40rem) { #lines { display: none; } .boxes { margin-top: 2rem; } }
+  .box .desc { margin: 0; font-size: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   h2 { font-size: 1rem; margin: 2.5rem 0 .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
   a { color: var(--link); text-decoration: none; }
   a:hover { text-decoration: underline; }
@@ -303,7 +302,8 @@ function renderBoxes(box, groups, perBox) {
 }
 
 // drawLines draws in svg a curve from each count in the headline to its
-// box, in coordinates relative to svg's parent.
+// box, in coordinates relative to svg's parent. Where boxes wrap into rows,
+// a line to a lower box shows through the boxes above it, dimmed.
 function drawLines(svg) {
   const parent = svg.parentElement.getBoundingClientRect();
   svg.setAttribute("width", parent.width);
@@ -315,9 +315,8 @@ function drawLines(svg) {
     const a = num.getBoundingClientRect();
     const b = box.getBoundingClientRect();
     const x1 = a.left + a.width / 2 - parent.left, y1 = a.bottom - parent.top + 2;
-    // End on the middle of the box's left border, so the two meet.
-    const border = parseFloat(getComputedStyle(box).borderLeftWidth);
-    const x2 = b.left + border / 2 - parent.left, y2 = b.top - parent.top;
+    // End on the middle of the box's top edge.
+    const x2 = b.left + b.width / 2 - parent.left, y2 = b.top - parent.top;
     // Steep ends make the curves hang down like tentacles.
     const dy = Math.max(24, (y2 - y1) * .7);
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
