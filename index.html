@@ -6,7 +6,7 @@
 <title>Kazuyoshi Kato</title>
 <style>
   :root {
-    color-scheme: light dark; --fg: #222; --muted: #777; --bg: #fdfcf9; --link: #1a5fb4;
+    color-scheme: light dark; --fg: #222; --muted: #777; --bg: #fff; --link: #1a5fb4;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -19,7 +19,7 @@
   #lines { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: visible; }
   header { --line: color-mix(in srgb, var(--muted) 30%, transparent); }
   #lines path { fill: none; stroke: var(--line); stroke-width: 2px; }
-  #lines path.on { stroke: var(--fg); }
+  #lines path.on { stroke: color-mix(in srgb, var(--fg) 50%, transparent); }
   h1 { margin: 0 auto; max-width: 40rem; padding: 0 1.25rem; font-size: 1.1rem; line-height: 1.6; font-weight: normal; }
   h1 .name { font-weight: 600; }
   h1 .num { color: var(--link); font-weight: 700; cursor: default; }
@@ -28,8 +28,8 @@
     display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 2rem 1.5rem;
     max-width: 72rem; margin: 7rem auto 0; padding: 0 1.25rem; align-items: start;
   }
-  .box { padding: .5rem .6rem; border-top: 2px solid var(--line); background: color-mix(in srgb, var(--bg) 60%, transparent); font-size: .8rem; line-height: 1.4; }
-  .box.on { border-color: var(--fg); background: color-mix(in srgb, color-mix(in srgb, var(--fg) 5%, var(--bg)) 60%, transparent); }
+  .box { padding: .5rem .6rem; border-top: 2px solid var(--line); font-size: .8rem; line-height: 1.4; }
+  .box.on { border-color: var(--fg); background: linear-gradient(color-mix(in srgb, var(--fg) 8%, transparent), transparent); }
   .box h3 { font-size: .85rem; margin-bottom: .35rem; }
   .box ul li { margin: 0 0 .35rem; }
   .box .desc { margin: 0; font-size: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -303,7 +303,7 @@ function renderBoxes(box, groups, perBox) {
 
 // drawLines draws in svg a curve from each count in the headline to its
 // box, in coordinates relative to svg's parent. Where boxes wrap into rows,
-// a line to a lower box shows through the boxes above it, dimmed.
+// a line to a lower box runs behind the text of the boxes above it.
 function drawLines(svg) {
   const parent = svg.parentElement.getBoundingClientRect();
   svg.setAttribute("width", parent.width);
